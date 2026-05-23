@@ -1,0 +1,46 @@
+name: db-backup
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  mongo-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install mongodb-database-tools
+        run: |
+          curl -fsSL https://www.mongodb.org/static/pgp/server-7.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-7.0.gpg --dearmor
+          echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
+          sudo apt-get update -q && sudo apt-get install -y mongodb-database-tools
+
+      - name: run mongo backup
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: us-east-1
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          KMS_KEY_ID: ${{ secrets.KMS_KEY_ID }}
+          DB_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+        run: bash scripts/backup.sh -t mongo -h ${{ secrets.MONGO_HOST }} -p ${{ secrets.MONGO_PORT }} -d ${{ secrets.MONGO_DB }} -u ${{ secrets.MONGO_USER }}
+
+  postgres-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install postgresql-client
+        run: sudo apt-get install -y postgresql-client
+
+      - name: run postgres backup
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: us-east-1
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          KMS_KEY_ID: ${{ secrets.KMS_KEY_ID }}
+          DB_PASSWORD: ${{ secrets.PG_PASSWORD }}
+        run: bash scripts/backup.sh -t postgres -h ${{ secrets.PG_HOST }} -p ${{ secrets.PG_PORT }} -d ${{ secrets.PG_DB }} -u ${{ secrets.PG_USER }}
